@@ -493,6 +493,19 @@ function addG(){
   } else { svG(""); }
 }
 if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js'); }
+let defP;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  defP = e;
+});
+function doInstall() {
+  if (defP) {
+    defP.prompt();
+    defP.userChoice.then(() => { defP = null; });
+  } else {
+    alert("App tayari ipo kwenye simu yako, au tumia Chrome ya kawaida kuiweka kwenye skrini!");
+  }
+}
 
 </script>
 </body>
