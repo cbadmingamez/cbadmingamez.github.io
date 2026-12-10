@@ -1,0 +1,22 @@
+ {
+  "name": "CbAdminGamez",
+  "short_name": "CbAdminGamez",
+  "description": "Pakua Magame ya Android, PC, PS, Bus Mods TZ, GTA na Football",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#090d16",
+  "theme_color": "#00ff88",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
