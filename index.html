@@ -1,9 +1,10 @@
- <!DOCTYPE html>
+  <!DOCTYPE html>
 <html lang="sw">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>CbAdminGamez</title>
+ <link rel="manifest" href="manifest.json">
+ <title>CbAdminGamez</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;font-family:sans-serif;-webkit-tap-highlight-color:transparent}
 body{background:#070b14;color:#fff;padding-bottom:80px;overflow-x:hidden}
@@ -491,6 +492,7 @@ function addG(){
     r.readAsDataURL(fi.files.item(0));
   } else { svG(""); }
 }
+if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js'); }
 
 </script>
 </body>
