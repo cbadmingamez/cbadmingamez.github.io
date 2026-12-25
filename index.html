@@ -6848,20 +6848,19 @@ window.doInstall = function(){
   }
   window._cbExactLiveCount = 1;
 
-  function paintLiveBadge(){
-    var n = window._cbExactLiveCount || 1;
-    document.querySelectorAll('span, div, b, small').forEach(function(el){
-      if(el.children.length === 0){
-        var txt = el.textContent.trim();
-        if(/^Live:\s*\d+/i.test(txt) && txt !== ('Live: ' + n)){
-          el.textContent = 'Live: ' + n;
-        }
+  function setLiveUI(n){
+    window._cbExactLiveCount = n;
+    var el = document.getElementById('cbLiveNum') || document.getElementById('onCnt');
+    if(el){ el.textContent = String(n); return; }
+    document.querySelectorAll('.pill').forEach(function(p){
+      if(p.textContent.indexOf('Live:') !== -1){
+        p.innerHTML = '<span class="dot"></span> Live: <b id="cbLiveNum">' + n + '</b>';
       }
     });
   }
 
   function syncRealLive(){
-    paintLiveBadge();
+    setLiveUI(window._cbExactLiveCount);
     fetch(DB + "/online/" + devId + ".json", {
       method: "PUT",
       headers: {"Content-Type": "application/json"},
@@ -6883,18 +6882,16 @@ window.doInstall = function(){
             }
           });
         }
-        window._cbExactLiveCount = count > 0 ? count : 1;
-        paintLiveBadge();
-      }).catch(function(){ paintLiveBadge(); });
+        setLiveUI(count > 0 ? count : 1);
+      }).catch(function(){ setLiveUI(window._cbExactLiveCount); });
   }
 
   window.addEventListener('beforeunload', function(){
     fetch(DB + "/online/" + devId + ".json", { method: "DELETE", keepalive: true }).catch(function(){});
   });
 
-  // Soma papo hapo ukurasa ukifunguka + linda isirudishwe kuwa 0
   syncRealLive();
-  setInterval(paintLiveBadge, 1000);
+  setInterval(function(){ setLiveUI(window._cbExactLiveCount); }, 800);
   setInterval(syncRealLive, 25000);
 })();
 </script>
