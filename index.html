@@ -1714,25 +1714,19 @@ function logMB(n){
     el.innerText = mb >= 1 ? mb.toFixed(2) + " MB" : Math.round(window.cbBytes / 1024) + " KB";
   }
 }
+window._cbMemCache = window._cbMemCache || {};
 function fbGet(path, cb){
-  var cKey = 'cb_cache_' + path.replace(/[^a-zA-Z0-9_]/g, '_');
-  if(path === 'games' || path === ''){
-    try {
-      var raw = localStorage.getItem(cKey);
-      if(raw){
-        var obj = JSON.parse(raw);
-        if(obj && obj.ts && (Date.now() - obj.ts < 600000) && (!window._cbLastSaveTs || obj.ts > window._cbLastSaveTs)){
-          if(cb) cb(null, obj.data);
-          return;
-        }
-      }
-    } catch(e) {}
+  var k = path || 'root';
+  var hit = window._cbMemCache[k];
+  if(hit && (Date.now() - hit.ts < 300000) && (!window._cbLastSaveTs || hit.ts > window._cbLastSaveTs)){
+    if(cb) cb(null, hit.data);
+    return;
   }
-  fetch("https://cbadmingamez-default-rtdb.firebaseio.com/" + path + ".json")
+  fetch("https://firebaseio.com" + path + ".json")
     .then(function(r){ return r.json(); })
     .then(function(d){
-      if((path === 'games' || path === '') && d){
-        try { localStorage.setItem(cKey, JSON.stringify({ts: Date.now(), data: d})); } catch(e) {}
+      if(d && (k === 'games' || k === 'root')){
+        window._cbMemCache[k] = { ts: Date.now(), data: d };
       }
       if(cb) cb(null, d);
     })
@@ -2439,7 +2433,7 @@ function drawAdm(){
     '<input id="nYt" class="inp" placeholder="Link Video Jinsi ya Kulipia (YouTube)">' +
     '<input id="nSetYt" class="inp" placeholder="Link Video Jinsi ya Kuseti OBB/Data (YouTube)">' +
       '<input id="nPass" class="inp" style="border:1px solid #ffea00" placeholder="🔐 Password / PIN ya Faili (Si lazima)">' +
- '<input id="nExtYt" class="inp" placeholder="Link Video ya Ziada TZS 300 (YouTube)">' +
+ '<input id="nExtYt" class="inp" placeholder="Link Video ya Ziada TZS 450 (YouTube)">' +
     
     '<div class="cb-adm-box">' +
   '<span class="cb-adm-lbl">✍️ MANENO YA KWENYE CARD KUBWA (KAMA MFANO):</span>' +
@@ -5159,7 +5153,7 @@ async function saveUpdates(){
       '<input id="cbU_map" placeholder="Link Map" style="width:100%;padding:8px;margin-bottom:6px;border-radius:8px;border:1px solid #334155;background:#0b1320;color:#fff;box-sizing:border-box;">' +
       '<input id="cbU_yt" placeholder="Link Video Jinsi ya Kulipia (YouTube)" style="width:100%;padding:8px;margin-bottom:6px;border-radius:8px;border:1px solid #334155;background:#0b1320;color:#fff;box-sizing:border-box;">' +
       '<input id="cbU_setYt" placeholder="Link Video Kuseti OBB/Data (YouTube)" style="width:100%;padding:8px;margin-bottom:6px;border-radius:8px;border:1px solid #334155;background:#0b1320;color:#fff;box-sizing:border-box;">' +
-      '<input id="cbU_extYt" placeholder="💰 Link Video ya Kulipia / Ziada (TZS 300)" style="width:100%;padding:8px;margin-bottom:6px;border-radius:8px;border:1px solid #ffea00;background:#0b1320;color:#fff;box-sizing:border-box;">' +
+      '<input id="cbU_extYt" placeholder="💰 Link Video ya Kulipia / Ziada (TZS 450)" style="width:100%;padding:8px;margin-bottom:6px;border-radius:8px;border:1px solid #ffea00;background:#0b1320;color:#fff;box-sizing:border-box;">' +
       '<input id="cbU_pass" placeholder="🔐 Password / PIN ya Faili" style="width:100%;padding:8px;margin-bottom:8px;border-radius:8px;border:1px solid #334155;background:#0b1320;color:#fff;box-sizing:border-box;">' +
       '<button type="button" id="cbSaveUpdBtn" style="width:100%;padding:11px;border-radius:10px;border:none;background:linear-gradient(90deg,#00f2fe,#00e676);color:#000;font-weight:900;font-size:13px;cursor:pointer;">💾 HIFADHI MABADILIKO KWENYE GAME HILI</button>' +
       '<div id="cbUpdMsg" style="margin-top:8px;font-size:12px;font-weight:bold;text-align:center;"></div>';
@@ -6758,9 +6752,87 @@ window.doInstall = function(){
   }
 };
 </script>
+
+<script id="cbNeverLoseGames">
+(function(){
+  try {
+    Object.keys(localStorage).forEach(function(k){
+      if(k.indexOf('cb_cache_') === 0 || k === 'cb_g4') localStorage.removeItem(k);
+    });
+  } catch(e){}
+
+  function forceLoadFromFirebase(){
+    if(window._cbLastSaveTs && (Date.now() - window._cbLastSaveTs < 120000)) return;
+    fetch("https://firebaseio.com")
+      .then(function(r){ return r.json(); })
+      .then(function(arr){
+        if(Array.isArray(arr) && arr.length > 0){
+          window.games = arr;
+          if(typeof games !== 'undefined') games = arr;
+          if(typeof drawG === 'function') drawG();
+          if(typeof drawAdm === 'function') drawAdm();
+        }
+      }).catch(function(){});
+  }
+  setTimeout(forceLoadFromFirebase, 600);
+  setTimeout(forceLoadFromFirebase, 2500);
+})();
+</script>
+<script id="cbTrueLiveCounter">
+(function(){
+  var DB = "https://cbadmingamez-default-rtdb.firebaseio.com";
+  var devId = localStorage.getItem('cb_real_dev_id');
+  if(!devId){
+    devId = 'u_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+    localStorage.setItem('cb_real_dev_id', devId);
+  }
+
+  function updateRealLive(){
+    if(document.hidden) return;
+    // 1. Tuma uwepo halisi wa kifaa hiki (Bytes chache sana)
+    fetch(DB + "/online/" + devId + ".json", {
+      method: "PUT",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ ts: Date.now() })
+    }).then(function(){
+      // 2. Hesabu wateja halisi walioko hewani ndani ya sekunde 90 zilizopita
+      return fetch(DB + "/online.json");
+    }).then(function(r){ return r.json(); })
+      .then(function(data){
+        var count = 0;
+        var now = Date.now();
+        if(data && typeof data === 'object'){
+          Object.keys(data).forEach(function(k){
+            var item = data[k];
+            var t = (typeof item === 'number') ? item : (item && item.ts ? item.ts : 0);
+            if(t && (now - t < 90000)){
+              count++;
+            } else if(t && (now - t > 300000)){
+              // Safisha waliotoka zamani
+              fetch(DB + "/online/" + k + ".json", { method: "DELETE" }).catch(function(){});
+            }
+          });
+        }
+        if(count < 1) count = 1;
+        document.querySelectorAll('*').forEach(function(el){
+          if(el.children.length === 0 && /^Live:\s*\d+/i.test(el.textContent.trim())){
+            el.textContent = 'Live: ' + count;
+          }
+        });
+      }).catch(function(){});
+  }
+
+  window.addEventListener('beforeunload', function(){
+    navigator.sendBeacon && fetch(DB + "/online/" + devId + ".json", { method: "DELETE", keepalive: true });
+  });
+
+  setTimeout(updateRealLive, 1200);
+  setInterval(updateRealLive, 30000);
+})();
+</script>
 <script id="cbAutoRegionAndSocial">
 (function(){
-  // 1. TAMBUA MKOA WA MTEJA KIOTOMATIKI KIMYAKIMYA (CHINI YA 1KB)
+  var DB = "https://firebaseio.com";
   window._cbUserRegion = localStorage.getItem('cb_auto_region') || '';
   if(!window._cbUserRegion){
     fetch('https://ipwho.is')
@@ -6772,48 +6844,49 @@ window.doInstall = function(){
       }).catch(function(){});
   }
 
-  // Hifadhi mkoa wake kwenye Firebase akijisajili kwa jina & namba yake
+  // Hifadhi mkoa halisi wa mteja akijisajili
   setInterval(function(){
     var ph = localStorage.getItem('cb_u_phone') || localStorage.getItem('cb_phone');
     if(ph && window._cbUserRegion && !localStorage.getItem('cb_reg_saved_' + ph)){
-      if(typeof fbPut === 'function'){
-        fbPut('user_regions/' + ph.replace(/[^0-9]/g,''), { region: window._cbUserRegion, time: Date.now() }, function(){
-          localStorage.setItem('cb_reg_saved_' + ph, '1');
-        });
-      }
+      fetch(DB + "/user_regions/" + ph.replace(/[^0-9]/g, '') + ".json", {
+        method: "PUT",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ region: window._cbUserRegion, time: Date.now() })
+      }).then(function(){ localStorage.setItem('cb_reg_saved_' + ph, '1'); }).catch(function(){});
     }
-  }, 5000);
+  }, 6000);
 
-  // 2. ARIFA YA MAUZO YA PAPO HAPO (LIVE SALES TOAST) ZENYE MIKOA YA TANZANIA
-  var mikoa = ['Dar es Salaam', 'Mbeya', 'Mwanza', 'Arusha', 'Dodoma', 'Morogoro', 'Tanga', 'Kilimanjaro', 'Iringa', 'Tabora', 'Kigoma', 'Songea'];
-  var majina = ['Juma', 'Hassan', 'Kelvin', 'Baraka', 'Ibrahim', 'Neema', 'Amina', 'Emmanuel', 'Salim', 'Peter', 'David', 'Ally'];
+  // Tuma tukio la mauzo ya KWELI kwenye Firebase pale mteja halisi anapofunguliwa game
+  window.cbRecordTrueSale = function(gameName){
+    var uName = localStorage.getItem('cb_u_name') || localStorage.getItem('cb_name') || 'Mteja';
+    var reg = window._cbUserRegion || 'Tanzania';
+    fetch(DB + "/last_true_sale.json", {
+      method: "PUT",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ name: uName, region: reg, game: gameName, ts: Date.now() })
+    }).catch(function(){});
+  };
+
+  // Onyesha arifa PEKEE ikiwa kuna mauzo ya KWELI yaliyofanyika ndani ya dakika 5 zilizopita
   var toast = document.createElement('div');
-  toast.style.cssText = 'position:fixed;bottom:76px;left:12px;z-index:9998;background:rgba(9,16,29,0.95);border:1.5px solid #00e676;box-shadow:0 6px 20px rgba(0,0,0,0.7);border-radius:14px;padding:9px 12px;color:#fff;font-size:11.5px;max-width:265px;display:none;transition:all .4s;';
+  toast.style.cssText = 'position:fixed;bottom:76px;left:12px;z-index:9998;background:rgba(9,16,29,0.96);border:1.5px solid #00e676;box-shadow:0 6px 20px rgba(0,0,0,0.75);border-radius:14px;padding:9px 12px;color:#fff;font-size:11.5px;max-width:270px;display:none;';
   document.body.appendChild(toast);
 
-  setInterval(function(){
-    if(document.hidden || typeof games === 'undefined' || !games.length) return;
-    var g = games[Math.floor(Math.random() * games.length)];
-    var j = majina[Math.floor(Math.random() * majina.length)];
-    var m = (window._cbUserRegion && Math.random() > 0.5) ? window._cbUserRegion : mikoa[Math.floor(Math.random() * mikoa.length)];
-    toast.innerHTML = '🔔 <b>' + j + '</b> kutoka <span style="color:#00e676;font-weight:900">' + m + '</span> amenunua <b>' + g.name + '</b> sasa hivi!';
-    toast.style.display = 'block';
-    setTimeout(function(){ toast.style.display = 'none'; }, 5500);
-  }, 28000);
-
-  // 3. SEHEMU YA MAONI & NYOTA ZA WATEJA CHINI YA UKURASA WA GAME (#detP)
-  setInterval(function(){
-    var shell = document.getElementById('cbDetMainShell');
-    if(!shell || !curG || document.getElementById('cbReviewsBox')) return;
-    var rBox = document.createElement('div');
-    rBox.id = 'cbReviewsBox';
-    rBox.style.cssText = 'background:rgba(13,23,41,0.85);border:1.5px solid rgba(250,204,21,0.35);border-radius:16px;padding:13px;margin-top:14px;';
-    rBox.innerHTML =
-      '<div style="font-size:12px;font-weight:900;color:#facc15;margin-bottom:6px">⭐⭐⭐⭐⭐ MAONI YA WATEJA WALIONUNUA</div>' +
-      '<div style="font-size:11px;color:#e2e8f0;background:#070d18;padding:8px;border-radius:10px;margin-bottom:6px"><b>Hassan (Mbeya):</b> "Game lipo vizuri sana, faili zote zimefunguka mara moja baada ya malipo!"</div>' +
-      '<div style="font-size:11px;color:#e2e8f0;background:#070d18;padding:8px;border-radius:10px"><b>Kelvin (Dar es Salaam):</b> "Maelekezo ya video yamenisaidia kuseti bila tatizo. Shukrani Admin!"</div>';
-    shell.appendChild(rBox);
-  }, 700);
+  var shownTs = 0;
+  function checkTrueSales(){
+    if(document.hidden) return;
+    fetch(DB + "/last_true_sale.json")
+      .then(function(r){ return r.json(); })
+      .then(function(s){
+        if(s && s.ts && s.ts !== shownTs && (Date.now() - s.ts < 300000)){
+          shownTs = s.ts;
+          toast.innerHTML = '🔔 <b>' + (s.name || 'Mteja') + '</b> kutoka <span style="color:#00e676;font-weight:900">' + (s.region || 'Tanzania') + '</span> amenunua <b>' + s.game + '</b>!';
+          toast.style.display = 'block';
+          setTimeout(function(){ toast.style.display = 'none'; }, 6000);
+        }
+      }).catch(function(){});
+  }
+  setInterval(checkTrueSales, 25000);
 })();
 </script>
 </body>
