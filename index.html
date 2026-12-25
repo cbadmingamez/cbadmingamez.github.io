@@ -6778,58 +6778,7 @@ window.doInstall = function(){
   setTimeout(forceLoadFromFirebase, 2500);
 })();
 </script>
-<script id="cbTrueLiveCounter">
-(function(){
-  var DB = "https://cbadmingamez-default-rtdb.firebaseio.com";
-  var devId = localStorage.getItem('cb_real_dev_id');
-  if(!devId){
-    devId = 'u_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
-    localStorage.setItem('cb_real_dev_id', devId);
-  }
 
-  function updateRealLive(){
-    if(document.hidden) return;
-    // 1. Tuma uwepo halisi wa kifaa hiki (Bytes chache sana)
-    fetch(DB + "/online/" + devId + ".json", {
-      method: "PUT",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({ ts: Date.now() })
-    }).then(function(){
-      // 2. Hesabu wateja halisi walioko hewani ndani ya sekunde 90 zilizopita
-      return fetch(DB + "/online.json");
-    }).then(function(r){ return r.json(); })
-      .then(function(data){
-        var count = 0;
-        var now = Date.now();
-        if(data && typeof data === 'object'){
-          Object.keys(data).forEach(function(k){
-            var item = data[k];
-            var t = (typeof item === 'number') ? item : (item && item.ts ? item.ts : 0);
-            if(t && (now - t < 90000)){
-              count++;
-            } else if(t && (now - t > 300000)){
-              // Safisha waliotoka zamani
-              fetch(DB + "/online/" + k + ".json", { method: "DELETE" }).catch(function(){});
-            }
-          });
-        }
-        if(count < 1) count = 1;
-        document.querySelectorAll('*').forEach(function(el){
-          if(el.children.length === 0 && /^Live:\s*\d+/i.test(el.textContent.trim())){
-            el.textContent = 'Live: ' + count;
-          }
-        });
-      }).catch(function(){});
-  }
-
-  window.addEventListener('beforeunload', function(){
-    navigator.sendBeacon && fetch(DB + "/online/" + devId + ".json", { method: "DELETE", keepalive: true });
-  });
-
-  setTimeout(updateRealLive, 1200);
-  setInterval(updateRealLive, 30000);
-})();
-</script>
 <script id="cbAutoRegionAndSocial">
 (function(){
   var DB = "https://firebaseio.com";
@@ -6887,6 +6836,66 @@ window.doInstall = function(){
       }).catch(function(){});
   }
   setInterval(checkTrueSales, 25000);
+})();
+</script>
+<script id="cbTrueLiveCounter">
+(function(){
+  var DB = "https://firebaseio.com";
+  var devId = localStorage.getItem('cb_real_dev_id');
+  if(!devId){
+    devId = 'u_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+    localStorage.setItem('cb_real_dev_id', devId);
+  }
+  window._cbExactLiveCount = 1;
+
+  function paintLiveBadge(){
+    var n = window._cbExactLiveCount || 1;
+    document.querySelectorAll('span, div, b, small').forEach(function(el){
+      if(el.children.length === 0){
+        var txt = el.textContent.trim();
+        if(/^Live:\s*\d+/i.test(txt) && txt !== ('Live: ' + n)){
+          el.textContent = 'Live: ' + n;
+        }
+      }
+    });
+  }
+
+  function syncRealLive(){
+    paintLiveBadge();
+    fetch(DB + "/online/" + devId + ".json", {
+      method: "PUT",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ ts: Date.now() })
+    }).then(function(){
+      return fetch(DB + "/online.json");
+    }).then(function(r){ return r.json(); })
+      .then(function(data){
+        var count = 0;
+        var now = Date.now();
+        if(data && typeof data === 'object'){
+          Object.keys(data).forEach(function(k){
+            var item = data[k];
+            var t = (typeof item === 'number') ? item : (item && item.ts ? item.ts : 0);
+            if(t && (now - t < 90000)){
+              count++;
+            } else if(t && (now - t > 300000)){
+              fetch(DB + "/online/" + k + ".json", { method: "DELETE" }).catch(function(){});
+            }
+          });
+        }
+        window._cbExactLiveCount = count > 0 ? count : 1;
+        paintLiveBadge();
+      }).catch(function(){ paintLiveBadge(); });
+  }
+
+  window.addEventListener('beforeunload', function(){
+    fetch(DB + "/online/" + devId + ".json", { method: "DELETE", keepalive: true }).catch(function(){});
+  });
+
+  // Soma papo hapo ukurasa ukifunguka + linda isirudishwe kuwa 0
+  syncRealLive();
+  setInterval(paintLiveBadge, 1000);
+  setInterval(syncRealLive, 25000);
 })();
 </script>
 </body>
