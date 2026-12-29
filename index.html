@@ -6941,7 +6941,44 @@ setInterval(function() {
         });
     }
 }, 15000);
+ 
+(function() {
+    const DB_GAMES_URL = "https://firebaseio.com";
+
+    // Kazi ya kuvuta magame moja kwa moja kutoka Firebase na kuyachora
+    window.vutaMagameLive = async function() {
+        try {
+            // Safisha cache ya zamani ili isizuie magame mapya
+            if (window.clearCbCache) window.clearCbCache();
+            
+            const res = await fetch(DB_GAMES_URL + "?t=" + Date.now());
+            const data = await res.json();
+
+            if (data) {
+                // Badilisha data kuwa orodha (Array) hata kama zimehifadhiwa kama Object au Array
+                const orodha = Array.isArray(data) 
+                    ? data.filter(Boolean) 
+                    : Object.values(data).filter(Boolean);
+
+                if (orodha.length > 0) {
+                    window.games = orodha;
+                    try { localStorage.setItem("cb_g4", JSON.stringify(orodha)); } catch(e) {}
+                    if (typeof drawG === "function") drawG();
+                    if (typeof drawAdm === "function") drawAdm();
+                }
+            }
+        } catch (err) {
+            console.error("Imeshindwa kuvuta magame Firebase:", err);
+        }
+    };
+
+    // Vuta mara tu ukurasa ukifunguka au ukifanyiwa Refresh
+    window.addEventListener("load", function() {
+        setTimeout(window.vutaMagameLive, 800);
+    });
+})();
 </script>
+  </script>
    </script>
  </script>
   </script>
