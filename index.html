@@ -1,4 +1,4 @@
-          <!DOCTYPE html>
+           <!DOCTYPE html>
 <html lang="sw">
 <head>
 <script id="cbThermalGuard">
@@ -29,7 +29,7 @@
       if(memCache[key]) return Promise.resolve(new Response(memCache[key], {status:200, headers:{"Content-Type":"application/json"}}));
       var saved = localStorage.getItem(key);
       var ts = Number(localStorage.getItem(key + "_t") || 0);
-      if(saved && (Date.now() - ts < 3000)){
+      if(saved && (Date.now() - ts < 86400000)){
         memCache[key] = saved;
         return Promise.resolve(new Response(saved, {status:200, headers:{"Content-Type":"application/json"}}));
       }
@@ -62,14 +62,14 @@
 
   window.fetch = function(input, init) {
     const url = typeof input === "string" ? input : (input && input.url ? input.url : "");
-    if(!url.includes("firebaseio.com")) return nativeFetch(input, init);
-
+    if(!url.includes("firebaseio.com")) return rawFetch(input, init);
     const method = (init && init.method ? init.method : "GET").toUpperCase();
 
     if (url.includes("firebaseio")) {
       if (method !== "GET") {
         // Kuna mabadiliko yametumwa Firebase -> safisha kumbukumbu ya muda
-        Object.keys(sessionMem).forEach(k => delete sessionMem[k]);
+        Object.keys(sessionMem).forEach(k => delete sessionMem[k]);  if (window.clearCbCache) window.clearCbCache();
+
         return nativeFetch.apply(this, arguments);
       }
 
@@ -177,9 +177,8 @@
       const cacheKey = 'cb_cache_' + u.replace(CB_DB, '');
       const cached = localStorage.getItem(cacheKey);
       const cacheTime = parseInt(localStorage.getItem(cacheKey + '_t') || '0', 10);
-      
-      if (cached && (Date.now() - cacheTime < 10000)) {
-
+      // Tumia data iliyohifadhiwa kwa dakika 10 (600,000 ms) ili kuzuia kula KB/MB
+      if (cached && (Date.now() - cacheTime < 86400000)) {
         return Promise.resolve(new Response(cached, {
           status: 200,
           headers: { 'Content-Type': 'application/json' }
@@ -2544,7 +2543,8 @@ games.map(function(g){ return '<option value="' + g.id + '">🎮 ' + (g.name || 
       if(err) return alert("⚠️ Tatizo la mtandao!");
       var curCnt = (liveVip[p] && liveVip[p].count) ? liveVip[p].count : 0;
       liveVip[p] = { count: curCnt + 1, last: Date.now() };
-      fbPut("vip/" + p, liveVip[p], function(){ drawAdm(); });
+      fbPut("vip/" + p, liveVip[p], function(){ drawAdm(); });   if(window.clearCbCache) window.clearCbCache();
+
       alert("✅ Link imefunguliwa Live kwa " + p + " (" + (regData.name || "Mteja") + ")!");
     });
   });
@@ -4060,11 +4060,21 @@ window.delPromoVid = function(){
 window.fillOfferEx = function(){ document.getElementById('admPromoMsg').value = '🔥 OFA MAALUM LEO! Pata punguzo la hadi 50% kwenye magame yote ya Bus Mods TZ & GTA! Lipia sasa kabla ofa haijaisha.'; };
 window.fillNewGEx = function(){ document.getElementById('admPromoMsg').value = '🚀 GAME JIPYA LINASHUKA HAPA! Kaa tayari kupakua mod mpya kali yenye muonekano wa HD ndani ya CbAdminGamez!'; };
 window.resetPromoReacts = function(){ fbPut('promo/reacts', {fire:0,heart:0}, function(){ alert('🔄 Reacts zimefutwa!'); syncLive(); }); };
-window.savePromoMsg = function(){
-  var m = document.getElementById('admPromoMsg').value.trim();
-  if(!m) return alert('Andika ujumbe wa tangazo kwanza!');
-  fbPut('promo/msg', m, function(){ alert('🚀 Tangazo limechapishwa Live!'); syncLive(); });
+ window.savePromoMsg = function(){
+  var el = document.getElementById('admPromoMsg');
+  var m = el ? el.value.trim() : '';
+  if(!m) return alert('⚠️ Andika ujumbe wa tangazo kwanza!');
+  if(window.clearCbCache) window.clearCbCache();
+  fbPut('promo/msg', m, function(err){
+    if(err) return alert('⚠️ Tatizo la mtandao!');
+    alert('✅ Tangazo limechapishwa LIVE kwa wateja wote!');
+    if(typeof syncLive === 'function') syncLive();
+    fbGet('promo', function(e2, pData){
+      if(!e2 && typeof renderPromoLive === 'function') renderPromoLive(pData);
+    });
+  });
 };
+
 window.delPromoMsg = function(){ fbPut('promo/msg', '', function(){ alert('🗑️ Tangazo limefutwa!'); syncLive(); }); };
 window.toggleProTools = function(on){
   fbPut('proToolsOn', !!on, function(){ alert(on ? '✅ Vipengele 5 Maalum (RAM, Ticker, Wishlist, Mihuri) vimewashwa Live!' : '⛔ Vipengele 5 vimefichwa!'); syncLive(); });
@@ -6896,69 +6906,44 @@ window.doInstall = function(){
   setInterval(function(){ setLiveUI(window._cbExactLiveCount); }, 800);
   setInterval(syncRealLive, 25000);
 })();
-<script>
-const FIREBASE_DB_URL = "https://firebaseio.com";
+ 
+setInterval(function() {
+    if (document.hidden) return;
+    if (window.clearCbCache) window.clearCbCache();
+    if (typeof syncLive === "function") syncLive(true);
+    if (typeof pullFirebase === "function") pullFirebase(true);
+}, 15000);
 
-// 1. Kazi ya kutuma game jipya kwenda Firebase (Iunganishe na kitufe cha Admin cha kupost game)
-async function tumaGameFirebase(jina, pichaUrl, bei, linkDownload, aina) {
-    const gameJipya = {
-        jina: jina,
-        picha: pichaUrl,
-        bei: bei,
-        link: linkDownload,
-        aina: aina,
-        muda: Date.now()
-    };
+setInterval(function() {
+    if (document.hidden) return;
+    if (window.clearCbCache) window.clearCbCache();
+    if (typeof syncLive === "function") syncLive(true);
+    if (typeof pullFirebase === "function") pullFirebase(true);
+}, 15000);
 
-    try {
-        const res = await fetch(FIREBASE_DB_URL, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(gameJipya)
+let tangazoLaMwisho = localStorage.getItem("cb_last_promo") || "";
+
+setInterval(function() {
+    if (document.hidden) return;
+    if (window.clearCbCache) window.clearCbCache();
+    
+    // Vuta ruhusa za wateja (admUnlock) na idadi ya Live kimyakimya bila kufungua popup
+    if (typeof pullFirebase === "function") pullFirebase(true);
+    
+    // Kagua kama kuna tangazo JIPYA tu (sio la zamani)
+    if (typeof fbGet === "function") {
+        fbGet("promo/msg", function(err, msg) {
+            if (!err && msg && msg !== tangazoLaMwisho) {
+                tangazoLaMwisho = msg;
+                localStorage.setItem("cb_last_promo", msg);
+                if (typeof syncLive === "function") syncLive(true);
+            }
         });
-        
-        if (res.ok) {
-            alert("Game limehifadhiwa Firebase! Halitapotea tena ukirefresh.");
-            vutaMagameYote(); // Vuta na uonyeshe magame mapya papo hapo
-        } else {
-            alert("Firebase imekataa kuhifadhi. Angalia Database Rules zako.");
-        }
-    } catch (err) {
-        alert("Hitilafu ya mtandao: " + err.message);
     }
-}
-
-// 2. Kazi ya kuvuta magame yote kila ukurasa ukifunguka au ukirefresh
-async function vutaMagameYote() {
-    try {
-        const res = await fetch(FIREBASE_DB_URL);
-        const data = await res.json();
-        
-        if (!data) {
-            console.log("Hakuna magame yaliyohifadhiwa Firebase bado.");
-            return [];
-        }
-
-        // Badilisha data za Firebase kuwa orodha (Array) ya magame
-        const orodhaYaMagame = Object.keys(data).map(id => ({
-            id: id,
-            ...data[id]
-        }));
-
-        console.log("Magame yote kutoka Firebase:", orodhaYaMagame);
-        
-        // MUHIMU: Hapa chini ndipo tunaita function yako ya kuchora kadi kwenye screen
-        // Mfano: onyeshaKadiZaMagame(orodhaYaMagame);
-        return orodhaYaMagame;
-        
-    } catch (err) {
-        console.error("Imeshindwa kuvuta magame:", err);
-    }
-}
-
-// Vuta magame mara tu ukurasa ukifunguka au ukifanyiwa Refresh
-window.addEventListener("DOMContentLoaded", vutaMagameYote);
+}, 15000);
 </script>
+   </script>
+ </script>
   </script>
 </body>
 </html>
